@@ -165,7 +165,8 @@ function Bets({ state, meId, run }: { state: FunState; meId: string; run: Run })
               const share = b.pot ? Math.round((o.total / b.pot) * 100) : 0;
               const won = b.winner === i;
               const key = `${b.id}:${i}`;
-              const canStake = b.status === 'open' && (!b.mine || b.mine.option === i);
+              // The author decides the winner, so they don't bet.
+              const canStake = !mine && b.status === 'open' && (!b.mine || b.mine.option === i);
               return (
                 <div key={i} class={`bet-option${won ? ' won' : ''}${b.mine?.option === i ? ' mine' : ''}`}>
                   <span class="bet-bar" style={{ width: `${share}%` }} />
@@ -336,7 +337,7 @@ function Capsules({ state, channels, run }: { state: FunState; channels: { conv:
         <textarea
           class="input"
           rows={4}
-          maxLength={2000}
+          maxLength={1800}
           placeholder="Привет, я из прошлого. Сегодня мы…"
           value={text}
           onInput={(e) => setText(e.currentTarget.value)}

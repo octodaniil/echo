@@ -80,7 +80,8 @@ const KEY = 'echo.settings.v1';
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return { ...defaults };
+    // Fresh install: mark the one-time migrations as done, so a choice made now is kept.
+    if (!raw) return { ...defaults, dfnMigrated: true, dfnReverted: true, dfnDefault: true } as Settings;
     const saved = JSON.parse(raw) as Partial<Settings> & { dfnMigrated?: boolean; dfnReverted?: boolean; dfnDefault?: boolean };
     // 1.1.0 moved everyone to «ИИ-шумодав 2.0»; it cut quiet speech for some, so 1.1.2 moves
     // everyone back once. Whoever wants it picks it again in the settings.

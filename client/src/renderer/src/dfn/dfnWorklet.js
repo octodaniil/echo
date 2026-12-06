@@ -431,8 +431,11 @@ class EchoDeepFilter extends AudioWorkletProcessor {
     this.outBuf = new Float32Array(hop * 4);
     this.outRead = 0;
     this.outLen = hop + QUANTUM;
+    this.stopped = false;
     this.port.onmessage = (e) => {
-      if (this.ok && e.data && e.data.type === 'atten') df_set_atten_lim(this.state, e.data.value);
+      if (!e.data) return;
+      if (e.data.type === 'stop') this.stopped = true;
+      else if (this.ok && e.data.type === 'atten') df_set_atten_lim(this.state, e.data.value);
     };
   }
 
@@ -454,6 +457,9 @@ class EchoDeepFilter extends AudioWorkletProcessor {
   }
 
   process(inputs, outputs) {
+    // Dropped by the main thread: returning false lets the node be garbage-collected
+    // (an orphan returning true would keep running the model forever).
+    if (this.stopped) return false;
     const input = inputs[0] && inputs[0][0];
     const output = outputs[0][0];
     if (!this.ok) {

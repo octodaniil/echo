@@ -178,7 +178,7 @@ class VoiceClient {
       p.onGateChange((open) => {
         this.syncParticipants();
         // "I'm talking" keeps us out of AFK (the server can't hear us).
-        if (open && this.room && this.state.status === 'connected' && !this.state.micMuted && Date.now() - this.lastActivityPing > 15_000) {
+        if (open && this.room && this.state.status === 'connected' && !this.state.micMuted && !this.state.deafened && !this.micTesting && Date.now() - this.lastActivityPing > 15_000) {
           this.lastActivityPing = Date.now();
           void window.echo.voiceActivity().catch(() => {});
         }
@@ -489,17 +489,27 @@ class VoiceClient {
       await sender.replaceTrack(p.track).catch(() => {});
     } else {
       report('send-fix', { step: 'republish', ...info });
+      const opts = {
+        source: Track.Source.Microphone,
+        dtx: true,
+        red: true,
+        audioPreset: { maxBitrate: VOICE_BITRATE[settings.get().voiceQuality] ?? 64_000 },
+      };
       await room.localParticipant.unpublishTrack(track, false).catch(() => {});
+      if (this.room !== room) return;
       const fresh = new LocalAudioTrack(p.track, undefined, true);
-      this.micTrack = fresh;
-      await room.localParticipant
-        .publishTrack(fresh, {
-          source: Track.Source.Microphone,
-          dtx: true,
-          red: true,
-          audioPreset: { maxBitrate: VOICE_BITRATE[settings.get().voiceQuality] ?? 64_000 },
-        })
-        .catch((err) => report('send-fix-failed', { error: String(err) }));
+      try {
+        await room.localParticipant.publishTrack(fresh, opts);
+        if (this.room !== room) return;
+        this.micTrack = fresh;
+      } catch (err) {
+        // Keep the old track rather than leaving the mic unpublished for the rest of the call.
+        report('send-fix-failed', { error: String(err) });
+        await room.localParticipant.publishTrack(track, opts).catch(() => {});
+      }
+      // The user may have muted (or started a mic test) while we were busy.
+      const current = this.micTrack;
+      if (current && (this.state.micMuted || this.state.deafened || this.micTesting)) await current.mute().catch(() => {});
     }
     this.set({ error: 'Микрофон: голос перестал уходить к друзьям. Echo сам всё починил, говори дальше' });
   }

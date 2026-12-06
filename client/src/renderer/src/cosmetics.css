@@ -1462,10 +1462,3 @@
 @media (prefers-reduced-motion: reduce) {
   .big-crown, .big-crown-shine, .big-crown-jewel, .big-crown-glow { animation: none; }
 }
-
-/* Watching a stream: every decorative animation pauses (see Shell.tsx, class "calm"). */
-.calm *,
-.calm *::before,
-.calm *::after {
-  animation-play-state: paused !important;
-}

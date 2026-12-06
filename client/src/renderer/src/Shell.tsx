@@ -130,12 +130,30 @@ export function Main({
   onSession: (s: Session) => void;
 }) {
   const v = useVoice();
-  // While a stream is watched (in the window, fullscreen or a pop-out), decorative animations
-  // pause: each one repaints every display frame, and together (crowns, plate sheens, nick
-  // effects) they kept Chromium's GPU process so busy that the hardware video decoder stalled
-  // in fullscreen (8 of 33 fps; 33 of 33 with them paused, measured).
+  // While a stream is watched (in the window, fullscreen or a pop-out), endless decorative
+  // animations pause: each one repaints every display frame, and together (crowns, plate
+  // sheens, nick effects) they kept Chromium's GPU process so busy that the hardware video
+  // decoder stalled in fullscreen (8 of 33 fps; 33 of 33 with them paused, measured).
+  // Only endless ones: 1.2.3 paused *all* animations, which froze menus and dialogs on the
+  // first frame of their fade-in - invisible, yet covering the window and eating clicks.
   useEffect(() => {
-    document.documentElement.classList.toggle('calm', !!v.watching);
+    if (!v.watching) return;
+    const paused = new Set<Animation>();
+    const calm = () => {
+      for (const a of document.getAnimations()) {
+        if (a.playState === 'running' && a.effect?.getTiming().iterations === Infinity) {
+          a.pause();
+          paused.add(a);
+        }
+      }
+    };
+    calm();
+    // Elements that appear later (a crown, a new person) get paused on the next pass.
+    const timer = window.setInterval(calm, 1000);
+    return () => {
+      clearInterval(timer);
+      for (const a of paused) if (a.playState === 'paused') a.play();
+    };
   }, [v.watching]);
   const [toast, showToast] = useToast();
   const [showSettings, setShowSettings] = useState(false);
@@ -333,6 +351,9 @@ export function Main({
     () =>
       window.echo.onMove(({ channelId, by }) => {
         const target = channels.find((c) => c.id === channelId);
+        // Only someone who is in voice can be moved: a move that arrives just after hanging
+        // up must not pull them back into a channel.
+        if (voice.snapshot.status === 'idle') return;
         void voice.join(channelId);
         showToast(`${by} перенёс тебя в «${target?.name ?? 'другой канал'}»`);
       }),

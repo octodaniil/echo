@@ -286,23 +286,39 @@ export class MicPipeline {
     }
   }
 
+  /** Bumped by every rewire: a slower, older rewire must not touch the graph afterwards. */
+  private rewireGen = 0;
+
+  /** Drops a DeepFilterNet node for good: an orphaned worklet would keep processing. */
+  private static stopDfn(node: AudioWorkletNode | null) {
+    if (!node) return;
+    node.disconnect();
+    node.port.postMessage({ type: 'stop' });
+    node.port.onmessage = null;
+  }
+
   private async rewire(s: Settings) {
+    const gen = ++this.rewireGen;
     this.source?.disconnect();
     this.rnnoise?.disconnect();
     this.rnnoise?.destroy();
     this.rnnoise = null;
-    this.dfn?.disconnect();
-    this.dfn?.port.close();
+    MicPipeline.stopDfn(this.dfn);
     this.dfn = null;
 
-    this.source = this.ctx.createMediaStreamSource(this.stream!);
-    this.source.connect(this.rawAnalyser);
-    if (this.vad) this.source.connect(this.vad.node);
+    const source = this.ctx.createMediaStreamSource(this.stream!);
+    this.source = source;
+    source.connect(this.rawAnalyser);
+    if (this.vad) source.connect(this.vad.node);
     const kind = processorOf(s.noiseSuppression);
-    // Dry mix only under a neural suppressor; 'max' keeps it smaller.
     if (kind === 'dfn' && !this.dfnBroken) {
       try {
         const node = await createDeepFilter(this.ctx);
+        // A newer rewire started while the model was loading: it owns the graph now.
+        if (gen !== this.rewireGen) {
+          MicPipeline.stopDfn(node);
+          return;
+        }
         node.port.onmessage = (e: MessageEvent<{ type: string; reason?: string }>) => {
           if (this.dfn !== node) return;
           if (e.data?.type === 'beat') {
@@ -316,20 +332,26 @@ export class MicPipeline {
         };
         this.dfn = node;
         this.dfnBeat = performance.now();
-        this.source.connect(node).connect(this.inputGain);
+        source.connect(node).connect(this.inputGain);
         this.tune(s);
         return;
       } catch (err) {
+        if (gen !== this.rewireGen) return;
         console.warn('[mic] DeepFilterNet failed', err);
         this.dfnBroken = true;
         this.note('ИИ-шумодав 2.0 не запустился — включён обычный ИИ-шумодав');
       }
     }
     if (kind === 'rnnoise' || kind === 'dfn') {
-      this.rnnoise = await createRnnoise(this.ctx);
-      this.source.connect(this.rnnoise).connect(this.inputGain);
+      const node = await createRnnoise(this.ctx);
+      if (gen !== this.rewireGen) {
+        node.destroy();
+        return;
+      }
+      this.rnnoise = node;
+      source.connect(node).connect(this.inputGain);
     } else {
-      this.source.connect(this.inputGain);
+      source.connect(this.inputGain);
     }
     this.tune(s);
   }
@@ -468,7 +490,7 @@ export class MicPipeline {
     clearInterval(this.timer);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.rnnoise?.destroy();
-    this.dfn?.port.close();
+    MicPipeline.stopDfn(this.dfn);
     this.gateListeners.clear();
     this.levelListeners.clear();
     await this.ctx.close();
