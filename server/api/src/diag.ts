@@ -30,14 +30,24 @@ const q = {
 export function addReport(userId: string, kind: string, version: string, data: unknown) {
   // At most 60 an hour per person, 8 KB each.
   if ((q.recentOf.get(userId, Date.now() - 3_600_000) as { n: number }).n >= 60) return false;
-  const json = JSON.stringify(data ?? {}).slice(0, 8000);
+  let json = JSON.stringify(data ?? {});
+  // Never cut JSON in the middle (the list would fail to parse it): keep a preview instead.
+  if (json.length > 8000) json = JSON.stringify({ truncated: true, preview: json.slice(0, 7800) });
   q.insert.run(userId, Date.now(), kind.slice(0, 40), version.slice(0, 20), json);
   q.trim.run();
   return true;
 }
 
+function safeParse(s: string): unknown {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return { unreadable: s.slice(0, 500) };
+  }
+}
+
 export function listReports(limit = 300) {
   return (q.list.all(limit) as { id: number; user_id: string; nickname: string; at: number; kind: string; version: string; data: string }[]).map(
-    (r) => ({ id: r.id, userId: r.user_id, nickname: r.nickname, at: r.at, kind: r.kind, version: r.version, data: JSON.parse(r.data) as unknown }),
+    (r) => ({ id: r.id, userId: r.user_id, nickname: r.nickname, at: r.at, kind: r.kind, version: r.version, data: safeParse(r.data) }),
   );
 }

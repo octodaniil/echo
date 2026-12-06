@@ -217,6 +217,8 @@ export function recordStreamTime(userId: string, secs: number) {
   if (secs <= 0) return;
   add.stream_s.run(userId, weekKey(), secs);
   q.addEvening.run(userId, eveningKey(), 0, secs);
+  // The stream crown may change hands: let presence re-check and broadcast.
+  onChange(userId);
 }
 
 export function recordMessage(userId: string) {
@@ -456,7 +458,9 @@ export function recap(userId: string, week = lastWeekKey()) {
   const [y, wn] = week.split('-W').map(Number) as [number, number];
   const jan4 = Date.UTC(y, 0, 4);
   const monday = jan4 - ((new Date(jan4).getUTCDay() + 6) % 7) * 86_400_000 + (wn - 1) * 7 * 86_400_000;
-  const achievements = q.achievementsIn.all(userId, monday - 4 * HOUR * 1000, monday + 7 * 86_400_000) as { code: string }[];
+  // The week's exact bounds in server time (Monday 00:00 .. next Monday 00:00).
+  const range = weekRange(monday + 3 * 86_400_000);
+  const achievements = q.achievementsIn.all(userId, range.start, range.end) as { code: string }[];
   const heat = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
   let talkHeatTotal = 0;
   for (const h of q.heat.all(userId, week) as { dow: number; hour: number; voice_s: number; talk_s: number }[]) {

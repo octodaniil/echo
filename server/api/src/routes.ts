@@ -6,6 +6,8 @@ import {
   award,
   awardFriend,
   markActive,
+  talkingReported,
+  inVoice,
   messageSent,
   catalogFor,
   CATEGORIES,
@@ -135,10 +137,12 @@ export async function registerRoutes(app: FastifyInstance) {
 
   // The client says "I'm talking" (voice activation fired) — keeps people out of AFK.
   app.post('/api/me/voice-activity', { preHandler: requireUser }, async (req) => {
+    talkingReported(req.user.id);
     markActive(req.user.id);
-    // Talk time (for crowns, the heat map and challenges): at most one ping per 12 s counts.
+    // Talk time (for crowns, the heat map and challenges): at most one ping per 12 s counts,
+    // and only while actually in a voice channel.
     const now = Date.now();
-    if (now - (lastTalk.get(req.user.id) ?? 0) >= 12_000) {
+    if (inVoice(req.user.id) && now - (lastTalk.get(req.user.id) ?? 0) >= 12_000) {
       lastTalk.set(req.user.id, now);
       weekly.recordTalk(req.user.id);
     }
@@ -623,7 +627,7 @@ export async function registerRoutes(app: FastifyInstance) {
     if (!author) return;
     if (c.target.startsWith('ch:')) {
       try {
-        const message = await chat.post(c.target, author, fun.capsuleText(c), null, null);
+        const message = await chat.post(c.target, author, fun.capsuleText(c), null, null, true);
         deliver(c.target, 'new', message);
       } catch {
         // channel gone: fall back to the author

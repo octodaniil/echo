@@ -600,10 +600,25 @@ export function setAfkListener(fn: (userId: string, isAfk: boolean) => void) {
   onAfkChange = fn;
 }
 export const isAfk = (userId: string) => afk.has(userId);
+/**
+ * Clients that report "I'm talking" (1.0+). Older clients never do, so they would be taken
+ * for silent and moved to AFK while talking: AFK only applies once a client has reported.
+ */
+const reportsTalking = new Set<string>();
+export function talkingReported(userId: string) {
+  reportsTalking.add(userId);
+}
+/** AFK survives a short leave: the move to the AFK channel itself is a leave + join. */
+const afkClearTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** The user is clearly here (voice activity, a stream, a chat message). */
 export function markActive(userId: string) {
   lastActive.set(userId, Date.now());
+  const pending = afkClearTimers.get(userId);
+  if (pending) {
+    clearTimeout(pending);
+    afkClearTimers.delete(userId);
+  }
   if (afk.delete(userId)) {
     // Back from AFK: the "continuous session" timers start over.
     const s = sessions.get(userId);
@@ -640,6 +655,12 @@ export function voiceJoined(userId: string, room: string) {
   const prev = sessions.get(userId);
   if (prev && prev.room !== room) voiceLeft(userId, prev.room);
   if (!sessions.has(userId)) sessions.set(userId, { room, since: now, accounted: now, aloneSince: null });
+  // Rejoined right after a leave (e.g. moved to the AFK channel): keep the AFK state.
+  const pending = afkClearTimers.get(userId);
+  if (pending) {
+    clearTimeout(pending);
+    afkClearTimers.delete(userId);
+  }
   if (!lastActive.has(userId) || !afk.has(userId)) lastActive.set(userId, now);
   award(userId, 'first_steps');
   const others = [...sessions].filter(([id, s]) => id !== userId && s.room === room).length;
@@ -657,21 +678,33 @@ export function voiceJoined(userId: string, room: string) {
 export function voiceLeft(userId: string, room: string) {
   const s = sessions.get(userId);
   if (!s || s.room !== room) return;
-  flush(userId, s, Date.now());
+  flush(userId, s, Date.now(), true);
   sessions.delete(userId);
-  if (afk.delete(userId)) onAfkChange(userId, false);
+  // Clear AFK only if they don't come back soon: a server move (to the AFK channel) is a
+  // leave followed by a join, and must not cancel the AFK it was made for.
+  if (afk.has(userId) && !afkClearTimers.has(userId)) {
+    afkClearTimers.set(
+      userId,
+      setTimeout(() => {
+        afkClearTimers.delete(userId);
+        if (!sessions.has(userId) && afk.delete(userId)) onAfkChange(userId, false);
+      }, 30_000),
+    );
+  }
 }
 
-function flush(userId: string, s: Session, now: number) {
+/** @param leaving the user is leaving voice: account time, but don't flag AFK / move them. */
+function flush(userId: string, s: Session, now: number, leaving = false) {
   const others = [...sessions].filter(([id, o]) => id !== userId && o.room === s.room).length;
+  const silentTooLong = reportsTalking.has(userId) && now - (lastActive.get(userId) ?? s.since) >= AFK_AFTER;
   // Silent for an hour: AFK. Time stops counting (no farming hours by sitting muted), but
   // the "silence" achievements below still work.
-  if (!afk.has(userId) && now - (lastActive.get(userId) ?? s.since) >= AFK_AFTER) {
+  if (!leaving && !afk.has(userId) && silentTooLong) {
     afk.add(userId);
     if (others > 0) award(userId, 'silent_watcher');
     onAfkChange(userId, true);
   }
-  const away = afk.has(userId);
+  const away = afk.has(userId) || (leaving && silentTooLong);
   // Count up to the moment they went AFK (the hour of silence itself is still voice time),
   // nothing after it.
   const until = away ? Math.min(now, (lastActive.get(userId) ?? s.since) + AFK_AFTER) : now;
@@ -891,6 +924,18 @@ export function roomMembers(room: string, userIds: string[]) {
 
 /** When each running stream started. */
 const streams = new Map<string, number>();
+/** Stream time already credited to the week / evening (crowns), per streamer. */
+const streamBanked = new Map<string, number>();
+/** Credits stream time up to now: every minute, so tonight's «Звезда эфира» moves live. */
+function bankStream(userId: string, now: number) {
+  const from = streamBanked.get(userId) ?? streams.get(userId);
+  if (from === undefined) return;
+  const secs = Math.floor((now - from) / 1000);
+  if (secs <= 0) return;
+  weekly.recordStreamTime(userId, secs);
+  streamBanked.set(userId, from + secs * 1000);
+}
+export const inVoice = (userId: string) => sessions.has(userId);
 
 export function streamStarted(userId: string) {
   if (!queries.userById.get(userId)) return;
@@ -909,10 +954,11 @@ export function streamStarted(userId: string) {
 
 export function streamStopped(userId: string) {
   const since = streams.get(userId);
-  streams.delete(userId);
   if (!since) return;
+  bankStream(userId, Date.now());
+  streams.delete(userId);
+  streamBanked.delete(userId);
   q.addStreamTime.run(Math.floor((Date.now() - since) / 1000), userId);
-  weekly.recordStreamTime(userId, Math.floor((Date.now() - since) / 1000));
   if (Date.now() - since >= 3 * HOUR * 1000) award(userId, 'stream_3h');
   checkSeries(userId, ['streamH']);
 }
@@ -930,6 +976,7 @@ export function startAchievementClock() {
     for (const [id, g] of gameSessions) flushGame(id, g, now);
     for (const [id, since] of streams) {
       markActive(id);
+      bankStream(id, now);
       if (now - since >= 3 * HOUR * 1000) award(id, 'stream_3h');
     }
   }, 60_000).unref();

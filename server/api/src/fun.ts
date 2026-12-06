@@ -200,6 +200,8 @@ export function placeStake(userId: string, betId: number, option: number, amount
   if (!Number.isInteger(option) || option < 0 || option >= options.length) throw new Error('Нет такого варианта');
   amount = Math.floor(amount);
   if (amount < MIN_STAKE) throw new Error(`Минимальная ставка — ${MIN_STAKE} искр`);
+  // The author settles the bet, so they can't also bet on it (they'd pick their own option).
+  if (b.author === userId) throw new Error('Автор спора не ставит — он решает, кто победил');
   const prev = q.stake.get(betId, userId) as { option: number } | undefined;
   if (prev && prev.option !== option) throw new Error('Ты уже поставил на другой вариант');
   const w = wallet(userId);
@@ -223,6 +225,8 @@ export function settleBet(user: User, betId: number, action: 'lock' | 'resolve' 
   if (b.author !== user.id && !user.is_admin && !user.is_moderator) throw new Error('Закрыть спор может только его автор');
   if (b.status === 'resolved' || b.status === 'cancelled') throw new Error('Спор уже закрыт');
   const stakes = q.stakes.all(betId) as { user_id: string; option: number; amount: number }[];
+  // Staff can settle someone else's bet, but not one they have a stake in.
+  if (action === 'resolve' && stakes.some((s) => s.user_id === user.id)) throw new Error('Ты участвуешь в этом споре — пусть решает автор');
   if (action === 'lock') {
     q.setBetStatus.run('locked', null, null, betId);
     listener({ type: 'changed' });
@@ -287,7 +291,8 @@ export function predictionsState(viewer: string) {
     prize: PREDICT_PRIZE,
     mine: Object.fromEntries(rows.filter((r) => r.user_id === viewer).map((r) => [r.kind, r.pick])),
     tally: { talk: tally('talk'), stream: tally('stream') },
-    crowns: weekly.crownOfEvening(evening),
+    // While predictions are open, don't show who leads tonight (it would hand out the answer).
+    crowns: predictionsOpen() ? { talk: null, stream: null } : weekly.crownOfEvening(evening),
   };
 }
 
@@ -343,10 +348,13 @@ export function resolvePredictions() {
 const CAPSULE_MIN = 60 * 60_000;
 const CAPSULE_MAX = 3 * 365 * 86_400_000;
 
+export const CAPSULE_TEXT_MAX = 1800;
+
 export function sealCapsule(author: string, text: string, target: string, openAt: number) {
   text = text.trim();
   if (!text) throw new Error('Капсула пустая');
-  if (text.length > 2000) throw new Error('Слишком длинно — до 2000 символов');
+  // Leaves room for the «📦 Капсула времени от …» header within the chat's 2000-character limit.
+  if (text.length > CAPSULE_TEXT_MAX) throw new Error(`Слишком длинно — до ${CAPSULE_TEXT_MAX} символов`);
   const now = Date.now();
   if (openAt - now < CAPSULE_MIN) throw new Error('Капсула открывается не раньше чем через час');
   if (openAt - now > CAPSULE_MAX) throw new Error('Не дальше чем на 3 года вперёд');

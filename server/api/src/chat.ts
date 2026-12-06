@@ -168,11 +168,12 @@ export interface Attachment {
   h: number | null;
 }
 
-export async function post(conv: string, author: User, text: string, replyTo: number | null, att: Attachment | null) {
+/** @param system posted by Echo on the author's behalf (time capsules): no flood limit. */
+export async function post(conv: string, author: User, text: string, replyTo: number | null, att: Attachment | null, system = false) {
   text = text.trim();
   if (!text && !att) throw new Error('Пустое сообщение');
   if (text.length > TEXT_MAX) throw new Error(`Сообщение длиннее ${TEXT_MAX} символов`);
-  rateLimit(author.id);
+  if (!system) rateLimit(author.id);
   if (replyTo) {
     const parent = q.byId.get(replyTo) as Row | undefined;
     if (!parent || parent.conv !== conv) replyTo = null;
