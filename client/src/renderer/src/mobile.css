@@ -184,3 +184,8 @@ html.mobile .settings-body {
 html.mobile .hovercard {
   display: none !important;
 }
+html.mobile .empty p {
+  text-align: center;
+  padding: 0 20px;
+  white-space: normal;
+}

@@ -18,3 +18,13 @@ run('npx vite build --config vite.mobile.config.ts');
 run('npx cap sync android');
 const androidDir = join(process.cwd(), 'android');
 run(`"${join(androidDir, 'gradlew.bat')}" ${mode === 'release' ? 'assembleRelease' : 'assembleDebug'}`, androidDir);
+
+if (mode === 'release') {
+  const { copyFileSync, mkdirSync } = await import('node:fs');
+  const { version } = JSON.parse((await import('node:fs')).readFileSync('package.json', 'utf8'));
+  mkdirSync('dist', { recursive: true });
+  const out = join('dist', `Echo-${version}.apk`);
+  copyFileSync(join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk'), out);
+  console.log(`
+APK: ${out}`);
+}

@@ -720,7 +720,7 @@ export function Main({
               <div class="empty-ring">
                 <VolumeIcon size={34} />
               </div>
-              <p>Выбери голосовой канал слева, чтобы зайти</p>
+              <p>{isMobileApp ? 'Открой меню ☰ и выбери голосовой канал' : 'Выбери голосовой канал слева, чтобы зайти'}</p>
             </div>
           )}
         </div>
