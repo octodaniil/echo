@@ -14,6 +14,25 @@ const app = Fastify({
   bodyLimit: 64 * 1024,
 });
 
+/**
+ * The Android app (Capacitor) runs the UI in a WebView served from https://localhost, so
+ * its API calls are cross-origin: allow exactly that origin. Headers go on the raw
+ * response so they also reach the hijacked event stream (/api/events).
+ */
+const APP_ORIGINS = new Set(['https://localhost', 'http://localhost']);
+app.addHook('onRequest', async (req, reply) => {
+  const origin = req.headers.origin;
+  if (!origin || !APP_ORIGINS.has(origin)) return;
+  reply.raw.setHeader('Access-Control-Allow-Origin', origin);
+  reply.raw.setHeader('Vary', 'Origin');
+  if (req.method === 'OPTIONS') {
+    reply.raw.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE');
+    reply.raw.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] ?? 'authorization, content-type');
+    reply.raw.setHeader('Access-Control-Max-Age', '86400');
+    return reply.code(204).send();
+  }
+});
+
 app.setErrorHandler((err, req, reply) => {
   if (err instanceof HttpError) return reply.code(err.statusCode).send({ error: err.message });
   const status = (err as { statusCode?: number }).statusCode;

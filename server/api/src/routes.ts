@@ -29,7 +29,7 @@ import * as weekly from './weekly.ts';
 import * as fun from './fun.ts';
 import * as diag from './diag.ts';
 import { equip, GRANTABLE, parseGrants, parseStatus, setGrant, setStatus, SLOTS, styleContext, styleOf } from './cosmetics.ts';
-import { createInvite, HttpError, publicUser, redeemInvite, requireAdmin, requireStaff, requireUser } from './auth.ts';
+import { createInvite, createLinkCode, HttpError, publicUser, redeemInvite, redeemLinkCode, forgetDeviceToken, requireAdmin, requireStaff, requireUser } from './auth.ts';
 import {
   applyVoicePermission,
   banMessage,
@@ -116,6 +116,21 @@ export async function registerRoutes(app: FastifyInstance) {
     const body = parse(z.object({ invite: z.string().min(1, 'Нужен инвайт-код'), nickname }), req.body);
     const { user, token } = redeemInvite(body.invite, body.nickname);
     req.log.info({ user: user.nickname }, 'user joined via invite');
+    return { token, user: publicUser(user) };
+  });
+
+  // Another device (phone, second PC) signs into the same account with a one-time code.
+  app.post('/api/me/link-code', { preHandler: requireUser }, async (req) => createLinkCode(req.user.id));
+  // Sign-out on a linked device: its own token stops working (the account's main one stays).
+  app.post('/api/me/forget-device', { preHandler: requireUser }, async (req) => {
+    const header = req.headers.authorization ?? '';
+    if (header.startsWith('Bearer ')) forgetDeviceToken(header.slice(7));
+    return { ok: true };
+  });
+  app.post('/api/auth/link', async (req) => {
+    const body = parse(z.object({ code: z.string().min(4).max(20), device: z.string().max(60).default('') }), req.body);
+    const { user, token } = redeemLinkCode(body.code, body.device);
+    req.log.info({ user: user.nickname, device: body.device }, 'device linked');
     return { token, user: publicUser(user) };
   });
 
