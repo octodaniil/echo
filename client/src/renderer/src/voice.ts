@@ -15,6 +15,7 @@ import {
 } from 'livekit-client';
 import { MicPipeline } from './mic';
 import { report } from './diag';
+import { callEnded, callStarted } from './platform/callService';
 import { play, playUserJoin } from './sounds';
 import { settings, VOICE_BITRATE, type Settings } from './settings';
 import { streamLabel, streamParams } from './streamQuality';
@@ -682,6 +683,11 @@ class VoiceClient {
       if (this.state.micMuted || this.state.deafened || this.micTesting) await micTrack.mute();
 
       this.set({ status: 'connected' });
+      // Android: keep the call alive in the background (ongoing notification).
+      void window.echo
+        .getChannels()
+        .then((r) => callStarted(r.channels.find((c) => c.id === channelId)?.name ?? ''))
+        .catch(() => callStarted(''));
       if (!force) void play('join');
       this.speakingTimer = window.setInterval(() => this.pollRemoteSpeaking(), 60);
       this.sendWindow = [];
@@ -724,6 +730,8 @@ class VoiceClient {
   }
 
   private async teardown(error: string | null, switching = false) {
+    // Switching channels keeps the background service: the next join restarts it.
+    if (!switching) callEnded();
     clearInterval(this.speakingTimer);
     clearInterval(this.healthTimer);
     this.room = null;

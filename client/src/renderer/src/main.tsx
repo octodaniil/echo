@@ -1,3 +1,5 @@
+// Must stay first: provides window.echo outside Electron (Android app).
+import './platform/install';
 import { render } from 'preact';
 import { App } from './App';
 import { hardwareH264, installCodecPreferences } from './codecPrefs';
@@ -8,6 +10,7 @@ import './styles.css';
 import './hud.css';
 import './chat.css';
 import './cosmetics.css';
+import './mobile.css';
 import { settings } from './settings';
 import { installThemes } from './themes';
 import { voice } from './voice';

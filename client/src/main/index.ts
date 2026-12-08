@@ -167,6 +167,24 @@ function registerIpc() {
     return { serverUrl, user };
   });
 
+  handle('auth:link', async (args: { serverUrl: string; code: string }): Promise<Session> => {
+    let serverUrl: string;
+    try {
+      serverUrl = normalizeServerUrl(args.serverUrl);
+    } catch {
+      throw new Error('Некорректный адрес сервера');
+    }
+    const { token, user } = await request<{ token: string; user: User }>(serverUrl, '/api/auth/link', {
+      method: 'POST',
+      body: { code: args.code, device: 'Echo для ПК' },
+    });
+    const s = { serverUrl, user, token };
+    await saveSession(s);
+    beginSession(s);
+    return { serverUrl, user };
+  });
+  handle('me:link-code', () => authed<{ code: string; expiresAt: number }>(requireSession(), '/api/me/link-code', { method: 'POST', body: {} }));
+
   handle('auth:logout', () => endSession('logout'));
 
   handle('channels:get', () => ({ channels, online: serverOnline }));

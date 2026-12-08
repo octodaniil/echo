@@ -1,0 +1,186 @@
+/*
+ * Phone layout (Android app): html.mobile is set by platform/install.ts.
+ * The desktop layout stays untouched; everything here is scoped to html.mobile.
+ */
+
+html.mobile,
+html.mobile body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* No custom window title bar on a phone. */
+html.mobile .titlebar {
+  display: none !important;
+}
+html.mobile {
+  --titlebar: 0px;
+}
+
+/* ---------- sidebar as a drawer ---------- */
+html.mobile .layout {
+  position: relative;
+  overflow: hidden;
+}
+html.mobile .sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 60;
+  width: min(86vw, 340px);
+  transform: translateX(-105%);
+  transition: transform 0.22s ease;
+  box-shadow: 12px 0 40px rgba(0, 0, 0, 0.55);
+}
+html.mobile .layout.drawer-open .sidebar {
+  transform: none;
+}
+html.mobile .drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+/* ---------- top bar of the stage ---------- */
+html.mobile .stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mobile-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 10px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line, rgba(80, 220, 255, 0.12));
+  background: rgba(6, 10, 18, 0.9);
+}
+.mobile-menu {
+  position: relative;
+  width: 42px;
+  height: 42px;
+}
+.mobile-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+.mobile-title {
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.mobile .stage-main {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- call stage ---------- */
+html.mobile .tiles {
+  padding: 10px !important;
+  gap: 10px !important;
+  align-content: flex-start !important;
+}
+html.mobile .tiles .tile {
+  width: calc(50% - 5px) !important;
+  min-height: 150px !important;
+}
+html.mobile .tiles.grid-xl .tile,
+html.mobile .tiles.grid-l .tile {
+  width: 100% !important;
+}
+html.mobile .tile-crown-wrap {
+  width: calc(50% - 5px);
+}
+html.mobile .stage-controls {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  justify-content: space-around;
+  border-radius: 0;
+  margin: 0;
+  padding-bottom: 6px;
+}
+html.mobile .stage-controls .round-btn {
+  min-width: 0;
+  flex: 1;
+}
+/* Sharing the phone screen comes later. */
+html.mobile .share-btn,
+html.mobile .stage-controls .dock-sep {
+  display: none;
+}
+html.mobile .stage-header,
+html.mobile .stage-head {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+/* ---------- chat: full screen ---------- */
+html.mobile .stage.with-chat .chat-panel,
+html.mobile .chat-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  width: 100% !important;
+  max-width: none !important;
+  border: none;
+}
+
+/* ---------- dialogs: full width ---------- */
+html.mobile .modal {
+  width: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  height: 100%;
+  border-radius: 0;
+  clip-path: none !important;
+}
+html.mobile .modal-backdrop {
+  padding: 0 !important;
+}
+html.mobile .recap-stats {
+  grid-template-columns: repeat(2, 1fr);
+}
+html.mobile .recap-cols {
+  grid-template-columns: 1fr;
+}
+
+/* ---------- settings: tabs on top ---------- */
+html.mobile .settings {
+  flex-direction: column;
+}
+html.mobile .settings-nav {
+  width: 100% !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 8px !important;
+  gap: 6px;
+}
+html.mobile .settings-nav .settings-nav-title {
+  display: none;
+}
+html.mobile .settings-nav button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+html.mobile .settings-body {
+  padding: 16px 14px 40px !important;
+}
+
+/* Hover-only affordances don't exist on touch screens. */
+html.mobile .hovercard {
+  display: none !important;
+}

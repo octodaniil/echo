@@ -45,6 +45,10 @@ const api = {
   getSession: () => call<Session | null>('session:get'),
   join: (args: { serverUrl: string; invite: string; nickname: string }) => call<Session>('auth:join', args),
   logout: () => call<void>('auth:logout'),
+  /** Signs this device into an existing account with a one-time code from another device. */
+  linkDevice: (args: { serverUrl: string; code: string }) => call<Session>('auth:link', args),
+  /** A one-time code (10 min) to sign another device into this account. */
+  getLinkCode: () => call<{ code: string; expiresAt: number }>('me:link-code'),
 
   retryConnection: () => call<void>('events:retry'),
   getChannels: () => call<{ channels: Channel[]; online: boolean }>('channels:get'),

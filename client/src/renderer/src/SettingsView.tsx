@@ -1,3 +1,4 @@
+import { isMobileApp } from './platform/install';
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Member, Session, UpdateStatus, DiagReport } from '../../shared/types';
@@ -59,14 +60,18 @@ export function SettingsView({
           <i class="nav-num">03</i>
           Стиль
         </NavItem>
-        <NavItem active={tab === 'hotkeys'} onClick={() => setTab('hotkeys')}>
-          <i class="nav-num">04</i>
-          Горячие клавиши
-        </NavItem>
-        <NavItem active={tab === 'games'} onClick={() => setTab('games')}>
-          <i class="nav-num">05</i>
-          Игры
-        </NavItem>
+        {!isMobileApp && (
+          <>
+            <NavItem active={tab === 'hotkeys'} onClick={() => setTab('hotkeys')}>
+              <i class="nav-num">04</i>
+              Горячие клавиши
+            </NavItem>
+            <NavItem active={tab === 'games'} onClick={() => setTab('games')}>
+              <i class="nav-num">05</i>
+              Игры
+            </NavItem>
+          </>
+        )}
         <NavItem active={tab === 'app'} onClick={() => setTab('app')}>
           <i class="nav-num">06</i>
           Приложение
@@ -379,6 +384,45 @@ function LevelMeter({ pipeline, manual, threshold }: { pipeline: MicPipeline | n
 
 // ---------------------------------------------------------------- account
 
+/** A one-time code to sign the phone (or another PC) into this same account. */
+function DeviceLink() {
+  const [code, setCode] = useState<{ code: string; expiresAt: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!code) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [code]);
+  const left = code ? Math.max(0, Math.round((code.expiresAt - now) / 1000)) : 0;
+  const get = async () => {
+    setError(null);
+    try {
+      setCode(await window.echo.getLinkCode());
+      setNow(Date.now());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <div class="device-link">
+      <h3>Войти на другом устройстве</h3>
+      <p class="muted tiny">Телефон (Echo для Android) или второй компьютер: на экране входа выбери «У меня есть аккаунт» и введи код.</p>
+      {code && left > 0 ? (
+        <div class="device-code">
+          <span class="mono">{code.code}</span>
+          <span class="muted tiny">действует ещё {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>
+        </div>
+      ) : (
+        <button class="secondary" onClick={() => void get()}>
+          Получить код входа
+        </button>
+      )}
+      {error && <div class="error">{error}</div>}
+    </div>
+  );
+}
+
 function AccountTab({ session, onSession }: { session: Session; onSession: (s: Session) => void }) {
   const [nickname, setNickname] = useState(session.user.nickname);
   const [busy, setBusy] = useState(false);
@@ -423,6 +467,8 @@ function AccountTab({ session, onSession }: { session: Session; onSession: (s: S
   return (
     <div class="settings-page">
       <h2>Профиль</h2>
+
+      <DeviceLink />
 
       <div class="profile-card">
         <Avatar id={session.user.id} name={session.user.nickname} avatar={session.user.avatar} size={88} />
@@ -539,6 +585,8 @@ function AppTab({ session }: { session: Session }) {
 
       {session.user.isAdmin && <ChatStorageAdmin />}
 
+      {!isMobileApp && (
+        <>
       <h3>Запуск</h3>
       <label class="switch-row">
         <span>
@@ -563,7 +611,8 @@ function AppTab({ session }: { session: Session }) {
         <Toggle checked={closeToTray} onChange={(v) => settings.update({ closeToTray: v })} />
       </label>
       {error && <div class="error">{error}</div>}
-
+        </>
+      )}
       <h3>Обновления</h3>
       <UpdatePanel version={version} />
 

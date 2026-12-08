@@ -1462,3 +1462,31 @@
 @media (prefers-reduced-motion: reduce) {
   .big-crown, .big-crown-shine, .big-crown-jewel, .big-crown-glow { animation: none; }
 }
+
+/* ---------- sign in on another device ---------- */
+.device-link {
+  margin: 4px 0 18px;
+}
+.device-code {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+.device-code .mono {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  user-select: all;
+}
+.login-modes {
+  display: flex;
+  margin: 6px 0 2px;
+}
+.login-modes button {
+  flex: 1;
+}
+.login-modes button.active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}

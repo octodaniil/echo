@@ -12,6 +12,7 @@ import { MyAchievementsView } from './MyAchievements';
 import { Crowns, RecapView, TileCrowns } from './Weekly';
 import { FunView } from './Fun';
 import { QuickDock } from './QuickDock';
+import { isMobileApp } from './platform/install';
 import { chat, dmConv, useChat } from './chatStore';
 import { coverUrl, GameCover } from './GameCover';
 import { Avatar, Nick } from './Avatar';
@@ -130,6 +131,8 @@ export function Main({
   onSession: (s: Session) => void;
 }) {
   const v = useVoice();
+  /** Phone: the sidebar is a drawer over the stage. */
+  const [drawer, setDrawer] = useState(false);
   // While a stream is watched (in the window, fullscreen or a pop-out), endless decorative
   // animations pause: each one repaints every display frame, and together (crowns, plate
   // sheens, nick effects) they kept Chromium's GPU process so busy that the hardware video
@@ -521,9 +524,13 @@ export function Main({
   // Count what the lists show (a stale server entry for ourselves is filtered out there).
   const totalOnline = channels.reduce((n, c) => n + peopleIn(c).length, 0);
   const liveCount = channels.reduce((n, c) => n + peopleIn(c).filter((p) => p.streaming).length, 0);
+  // Phone: a dot on the menu button when something unread waits in the drawer.
+  const unreadTotal =
+    store.dms.reduce((n, d) => n + d.unread, 0) + channels.reduce((n, c) => n + store.unreadOf(`ch:${c.id}`).unread, 0);
 
   return (
-    <div class="layout">
+    <div class={`layout${drawer ? ' drawer-open' : ''}`}>
+      {isMobileApp && drawer && <div class="drawer-backdrop" onClick={() => setDrawer(false)} />}
       <aside class="sidebar">
         <header class="sidebar-header server-card">
           <div class="server-card-main">
@@ -555,7 +562,10 @@ export function Main({
           voiceState={v}
           isAdmin={isStaff}
           peopleIn={peopleIn}
-          onJoin={(id) => void voice.join(id)}
+          onJoin={(id) => {
+            setDrawer(false);
+            void voice.join(id);
+          }}
           onPersonMenu={openVolume}
           onWatch={(channelId, userId) => void voice.watchUser(channelId, userId)}
           onProfile={setProfileId}
@@ -570,7 +580,10 @@ export function Main({
           onError={(m) => showToast(m)}
           unreadOf={(conv) => store.unreadOf(conv)}
           activeChat={chatConv}
-          onChat={(channelId) => setChatConv(chatConv === `ch:${channelId}` ? null : `ch:${channelId}`)}
+          onChat={(channelId) => {
+            setDrawer(false);
+            setChatConv(chatConv === `ch:${channelId}` ? null : `ch:${channelId}`);
+          }}
         >
           <DmList
             me={me.id}
@@ -578,7 +591,10 @@ export function Main({
             active={chatConv}
             person={chatPerson}
             online={(id) => presence.some((u) => u.id === id)}
-            onOpen={(conv) => setChatConv(conv)}
+            onOpen={(conv) => {
+              setDrawer(false);
+              setChatConv(conv);
+            }}
           />
           <OnlineList
             users={presence.filter((u) => !channels.some((c) => peopleIn(c).some((p) => p.id === u.id)))}
@@ -670,6 +686,17 @@ export function Main({
       </aside>
 
       <main class={`stage${chatConv ? ' with-chat' : ''}${chatConv && !(currentChannel && v.status !== 'idle') ? ' chat-only' : ''}`}>
+        {isMobileApp && (
+          <div class="mobile-bar">
+            <button class="icon-btn mobile-menu" aria-label="Каналы и друзья" onClick={() => setDrawer(true)}>
+              <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              {unreadTotal > 0 && <i class="mobile-dot" />}
+            </button>
+            <span class="mobile-title">{currentChannel && v.status !== 'idle' ? currentChannel.name : 'ECHO'}</span>
+          </div>
+        )}
         <div class="stage-main">
           {currentChannel && v.status !== 'idle' ? (
             <VoiceStage
@@ -1437,7 +1464,7 @@ function VoiceStage({
         </button>
         <span class="dock-sep" />
         <button
-          class={`round-btn${state.sharing ? ' live' : ''}`}
+          class={`round-btn share-btn${state.sharing ? ' live' : ''}`}
           title={state.sharing ? 'Остановить трансляцию' : 'Транслировать экран или окно'}
           disabled={!connected}
           onClick={() => (state.sharing ? void voice.stopScreenShare() : setPicker(true))}
